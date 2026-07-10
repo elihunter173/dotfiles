@@ -53,7 +53,8 @@
     "gopls-lsp@claude-plugins-official": true,
     "atlas@datadog-claude-plugins": true,
     "pr-review-toolkit@claude-plugins-official": true,
-    "dual-agents-review@datadog-claude-plugins": true
+    "dual-agents-review@datadog-claude-plugins": true,
+    "trajectory@trajectory": true
   },
   "extraKnownMarketplaces": {
     "datadog-claude-plugins": {
@@ -61,10 +62,16 @@
         "source": "git",
         "url": "https://github.com/DataDog/claude-marketplace.git"
       }
+    },
+    "trajectory": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/eli.hunter/.trajectory/claude-marketplace"
+      }
     }
   },
   "alwaysThinkingEnabled": true,
-  "effortLevel": "high",
+  "effortLevel": "xhigh",
   "skipDangerousModePermissionPrompt": true,
   "theme": "auto",
   "skipAutoPermissionPrompt": true,

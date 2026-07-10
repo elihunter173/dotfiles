@@ -1,6 +1,7 @@
 ## Git Lifecycle
 - Use `/do` for the full lifecycle: plan, branch, implement in verified atomic commits, and open a draft PR.
 - Use `/mkbranch`, `/commit`, and `/mkpr` individually when needed.
+- All commits should be description only, no Jira tickets
 
 ## Rust Conventions
 - When fixing imports after removing re-exports or refactoring modules, NEVER add new `pub use` re-exports as a shortcut. Always fix each individual import path at the call site.

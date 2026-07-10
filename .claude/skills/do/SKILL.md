@@ -30,14 +30,14 @@ Keep the plan concise. Present it for user approval before proceeding.
 
 ## Phase 2: Branch
 
-Use `/mkbranch` to create and switch to the branch from the plan.
+Fetch the latest updates from remote. Use `/mkbranch` to create and switch to the branch from the plan.
 
 ## Phase 3: Implement
 
 For each commit in the plan, run this loop:
 
 1. **Change** — make the edits for this commit
-2. **Verify** — confirm the change works (cargo check/clippy/test for Rust, or visual inspection for config-only changes)
+2. **Verify** — confirm the change works (cargo check/clippy/fmt/test for Rust, or visual inspection for config-only changes)
 3. **Commit** — use `/commit` to stage, commit, and push
 
 Do not move to the next commit until the current one is verified and pushed.

@@ -1,5 +1,6 @@
 ---
 name: mkbranch
+model: haiku
 description: Create and switch to a new git branch with the format eli/<short-description>. Use when the user asks to "make a branch", "create a branch", "new branch", "start working on", or wants to begin work on a new task.
 ---
 

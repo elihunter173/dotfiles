@@ -5,7 +5,8 @@ name = "Eli W. Hunter"
 email = "eli.hunter@datadoghq.com"
 
 [ui]
-default-command = ["log", "-r", "trunk()..@"]
+# default-command = ["log", "-r", "trunk()..@"]
+default-command = ["status"]
 
 [signing]
 # Don't sign at all when describing
@@ -23,16 +24,21 @@ sign-on-push = true
 auto-track-bookmarks = "glob:eli/*"
 
 [revset-aliases]
-'closest_bookmark(to)' = 'heads(::to & bookmarks())'
+# With trunk
+'wt()' = 'trunk()..@'
 
 [aliases]
-# Gotten from here. I found it annoying to regularly update my bookmarks:
-# https://github.com/jj-vcs/jj/discussions/5568
-tug = ["bookmark", "move", "--from", "closest_bookmark(@-)", "--to", "@-"]
-autobookmark = ["util", "exec", "--", "bash", "-c", """
-set -euo pipefail
-echo "Generating bookmark name"
-bookmark_name="$(jj log -r 'trunk()..@' | generate-branch-name)"
-echo "Chose $bookmark_name"
-jj bookmark create "eli/$bookmark_name" -r @-
-"""]
+
+# Important optimizations for large repos (i.e. dd-source)
+[fsmonitor]
+backend = "watchman"
+[fsmonitor.watchman]
+# Always run snapshotting, rather than just on jj invocation
+register-snapshot-trigger = true
+
+# Add JJ-Change-ID trailer to commits
+[template-aliases]
+'format_jj_change_id(commit)' = '"JJ-Change-Id: " ++ commit.change_id().shortest(12) ++ "\n"'
+[templates]
+commit_trailers = '''
+if(!trailers.contains_key("JJ-Change-Id"), format_jj_change_id(self))'''

@@ -36,8 +36,6 @@ require("lazy").setup {
     dependencies = "godlygeek/tabular",
     ft = "markdown",
   },
-  -- Easier commenting for any language
-  "numToStr/Comment.nvim",
   -- Additional text objects
   {
     "nvim-treesitter/nvim-treesitter-textobjects",
@@ -103,9 +101,9 @@ require("lazy").setup {
 
       -- Add or skip adding a new cursor by matching word/selection
       set({ "n", "x" }, "<leader>n", function() mc.matchAddCursor(1) end)
-      set({ "n", "x" }, "<leader>s", function() mc.matchSkipCursor(1) end)
+      set({ "n", "x" }, "<leader>m", function() mc.matchSkipCursor(1) end)
       set({ "n", "x" }, "<leader>N", function() mc.matchAddCursor(-1) end)
-      set({ "n", "x" }, "<leader>S", function() mc.matchSkipCursor(-1) end)
+      set({ "n", "x" }, "<leader>M", function() mc.matchSkipCursor(-1) end)
 
       -- In normal/visual mode, press `mwap` will create a cursor in every match of
       -- the word captured by `iw` (or visually selected range) inside the bigger
@@ -469,7 +467,7 @@ map("n", "]q", "<cmd>cnext<cr>zz")
 map("n", "[q", "<cmd>cprev<cr>zz")
 
 -- Easier terminal opening. L for shell
-map("n", "<leader>l", "<cmd>terminal<cr>")
+-- map("n", "<leader>l", "<cmd>terminal<cr>")
 -- Easier escape
 map("t", "<esc>", "<C-\\><C-n>")
 -- Easier window navigation
@@ -506,6 +504,8 @@ end
 
 vim.api.nvim_create_user_command("GhCopy", gh_copy_permalink, { range = 1 })
 
+vim.api.nvim_create_user_command("Sendpr", "!sendpr <args>", { nargs = "?" })
+
 -----------------------------
 ------- Plugin Config -------
 -----------------------------
@@ -524,12 +524,6 @@ vim.cmd("colorscheme catppuccin-nvim")
 
 -- EditorConfig + Fugitive
 g.EditorConfig_exclude_patterns = { "fugitive://.\\*" }
-
-require("Comment").setup()
-
--- Add todo comments
-map("n", "<leader>c", "<cmd>lua require('Comment.api').insert_linewise_below()<cr>TODO: ")
-map("n", "<leader>C", "<cmd>lua require('Comment.api').insert_linewise_above()<cr>TODO: ")
 
 -- Fugitive
 map("n", "<leader>gs", "<cmd>Git<cr>")
@@ -636,6 +630,11 @@ map("n", "<leader>e", vim.diagnostic.open_float)
 map("n", "]d", function() vim.diagnostic.jump({ count = 1 }) end)
 map("n", "[d", function() vim.diagnostic.jump({ count = -1 }) end)
 map("n", "<leader>d", function() vim.diagnostic.setqflist({ severity = vim.diagnostic.severity.ERROR }) end)
+map('n', '<leader>l', function()
+    vim.diagnostic.config {
+        virtual_lines = not vim.diagnostic.config().virtual_lines,
+    }
+end)
 
 local function lsp_attach(client, bufnr)
   local function bufmap(mode, lhs, rhs)
@@ -733,9 +732,9 @@ vim.g.rustaceanvim = {
         vim.cmd.RustLsp("codeAction")
       end)
       -- Longer errors
-      bufmap("n", "<leader>e", function()
-        vim.cmd.RustLsp("renderDiagnostic")
-      end)
+      -- bufmap("n", "<leader>e", function()
+      --   vim.cmd.RustLsp("renderDiagnostic")
+      -- end)
       -- Override Neovim's built-in hover keymap with rustaceanvim's hover actions
       -- bufmap("n", "K", function()
       --   vim.cmd.RustLsp({'hover', 'actions'})
@@ -746,11 +745,11 @@ vim.g.rustaceanvim = {
       ["rust-analyzer"] = {
         inlayHints = {
         },
-        -- server = {
-        --   path = os.getenv("HOME") .. "/.rustup/toolchains/nightly-aarch64-apple-darwin/bin/rust-analyzer",
-        -- },
+        server = {
+          path = os.getenv("HOME") .. "/.rustup/toolchains/nightly-aarch64-apple-darwin/bin/rust-analyzer",
+        },
         rustfmt = {
-          extraArgs = { "+nightly-2025-07-02" },
+          extraArgs = { "+nightly-2026-02-24" },
         },
         cargo = {
           features = "all",
