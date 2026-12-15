@@ -18,3 +18,7 @@ shell.nix
 .DS_Store
 
 **/.claude/settings.local.json
+
+# AI stuff
+.pi/
+.ralph/

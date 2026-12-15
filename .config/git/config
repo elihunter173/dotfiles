@@ -63,3 +63,7 @@
 	detachedHead = false
 [interactive]
 	singlekey = true
+[include]
+	path = /Users/eli.hunter/.config/datadog/git/config
+[maintenance]
+	repo = /Users/eli.hunter/go/src/github.com/DataDog/dd-source

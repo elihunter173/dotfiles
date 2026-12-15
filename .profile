@@ -6,9 +6,6 @@ export STEEL_HOME="$HOME/.config/steel"
 # Qt5
 export QT_QPA_PLATFORMTHEME=qt5ct
 
-# Connect to ssh-agent running as systemd user service
-export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
-
 if command -v poetry > /dev/null; then
     export PATH="$HOME/.poetry/bin:$PATH"
 fi
@@ -67,3 +64,5 @@ export TRASH="$HOME/.local/share/Trash/files"
 
 # Add local binary files (also used by pip)
 export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
+
+__dogbrew_r=${PATH-}; __dogbrew_p=; if [ -n "$__dogbrew_r" ]; then __dogbrew_r=$__dogbrew_r:; while [ -n "$__dogbrew_r" ]; do __dogbrew_d=${__dogbrew_r%%:*}; __dogbrew_r=${__dogbrew_r#*:}; case "$__dogbrew_d" in '/opt/dogbrew/shims/bin'|'/opt/dogbrew/bin') continue ;; esac; __dogbrew_p=$__dogbrew_p:$__dogbrew_d; done; fi; PATH='/opt/dogbrew/shims/bin':'/opt/dogbrew/bin'"$__dogbrew_p"; export PATH; unset __dogbrew_r __dogbrew_p __dogbrew_d # dogbrew shell setup

@@ -9,9 +9,6 @@ if ! command -v z4h >/dev/null 2>&1; then
     sh -c "$(curl -fsSL https://raw.githubusercontent.com/romkatv/zsh4humans/v5/install)"
 fi
 
-# I don't like pushd all the time
-unsetopt AUTO_PUSHD
-
 # Periodic auto-update on Zsh startup: 'ask' or 'no'.
 # You can manually run `z4h update` to update everything.
 zstyle ':z4h:' auto-update      'no'
@@ -33,6 +30,12 @@ zstyle ':z4h:autosuggestions' forward-char 'accept'
 
 # Recursively traverse directories when TAB-completing files.
 zstyle ':z4h:fzf-complete' recurse-dirs 'yes'
+
+# Disable z4h's persistent directory history. By default it stores every
+# directory you visit and seeds the dirstack with it on every new shell,
+# which makes `dirs` huge. It also backs Alt+Left/Right and Alt+R, which
+# we don't use.
+zstyle ':z4h:dir-history:' max-size 0
 
 # Enable direnv to automatically source .envrc files.
 zstyle ':z4h:direnv'         enable 'yes'
@@ -63,6 +66,12 @@ z4h install ohmyzsh/ohmyzsh || return
 # perform network I/O must be done above. Everything else is best done below.
 z4h init || return
 
+# I don't like pushd all the time. Must be unset AFTER `z4h init`,
+# because z4h enables auto_pushd during init and would override it.
+unsetopt AUTO_PUSHD
+# No implicit cd by typing a directory name (z4h enables auto_cd).
+unsetopt AUTO_CD
+
 # Export environment variables.
 export GPG_TTY=$TTY
 
@@ -75,14 +84,14 @@ z4h source ~/.env.zsh
 # z4h source ohmyzsh/ohmyzsh/lib/diagnostics.zsh  # source an individual file
 # z4h load   ohmyzsh/ohmyzsh/plugins/emoji-clock  # load a plugin
 
-# Define key bindings.
-z4h bindkey undo Ctrl+/   Shift+Tab  # undo the last command line change
-z4h bindkey redo Option+/            # redo the last undone command line change
+# # Define key bindings.
+# z4h bindkey undo Ctrl+/   Shift+Tab  # undo the last command line change
+# z4h bindkey redo Option+/            # redo the last undone command line change
 
-z4h bindkey z4h-cd-back    Shift+Left   # cd into the previous directory
-z4h bindkey z4h-cd-forward Shift+Right  # cd into the next directory
-z4h bindkey z4h-cd-up      Shift+Up     # cd into the parent directory
-z4h bindkey z4h-cd-down    Shift+Down   # cd into a child directory
+# z4h bindkey z4h-cd-back    Shift+Left   # cd into the previous directory
+# z4h bindkey z4h-cd-forward Shift+Right  # cd into the next directory
+# z4h bindkey z4h-cd-up      Shift+Up     # cd into the parent directory
+# z4h bindkey z4h-cd-down    Shift+Down   # cd into a child directory
 
 # # Autoload functions.
 # autoload -Uz zmv
@@ -177,6 +186,9 @@ function verget() {
   echo
 }
 
+# A custom -o format for kubectl
+export SHOW_INST_TYPE=custom-columns="NAME:.metadata.name,READY:.status.containerStatuses[*].ready,STATUS:.status.phase,RESTARTS:.status.containerStatuses[*].restartCount,NODE:.spec.nodeName,INSTANCE_TYPE:.metadata.annotations.admission\.datadoghq\.com/instance-type"
+
 function t() {
   name="$1"
   # I don't use colons because that causes issues with kubectl cp and also
@@ -195,3 +207,77 @@ export PATH="$HOME/bin:$PATH"
 
 [ -s ~/.luaver/luaver ] && . ~/.luaver/luaver
 
+crate-info() {
+  local crate=$1
+  curl -s "https://depot-read-api-rust.us1.ddbuild.io/datadog/rust/${crate:0:2}/${crate:2:2}/${crate}"
+}
+
+# [ -f "/opt/dogbrew/share/etc/dogbrew/init.zsh" ] && . "/opt/dogbrew/share/etc/dogbrew/init.zsh"
+
+# pi: render ask_user prompts inline at the bottom of the flow (like Codex) instead of a centered modal
+export PI_ASK_USER_DISPLAY_MODE=inline
+# pi-mcp-adapter: never open MCP App UIs in a browser/native window; results come back inline.
+# Per-server "openUi": false in ~/.pi/agent/mcp-adapter.json also stops servers from deferring to UI forms.
+export MCP_UI_VIEWER=none
+# BEGIN ANSIBLE MANAGED BLOCK
+# Load homebrew shell variables
+eval "$(/opt/homebrew/bin/brew shellenv)"
+
+# Force certain more-secure behaviours from homebrew
+export HOMEBREW_NO_INSECURE_REDIRECT=1
+export HOMEBREW_CASK_OPTS=--require-sha
+export HOMEBREW_DIR=/opt/homebrew
+export HOMEBREW_BIN=/opt/homebrew/bin
+
+# Load python shims. --no-rehash skips the shim-directory rescan that
+# pyenv otherwise runs on every shell startup (a noticeable per-shell
+# cost); shims are still added to PATH. Run `pyenv rehash` manually after
+# installing a package that adds a new executable (e.g. a pip console
+# script).
+eval "$(pyenv init - --no-rehash)"
+
+# Load ruby shims. --no-rehash for the same reason; run `rbenv rehash`
+# after installing a gem that adds an executable.
+eval "$(rbenv init - --no-rehash)"
+
+# Load direnv hook
+eval "$(direnv hook zsh)"
+
+# Load git-dd completions for zsh
+autoload -Uz _git_dd
+
+# Prefer GNU binaries to Macintosh binaries.
+export PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH"
+
+# Add datadog devtools binaries to the PATH
+export PATH="$HOME/dd/devtools/bin:$PATH"
+
+# Point GOPATH to our go sources
+export GOPATH="$HOME/go"
+
+# Add binaries that are go install-ed to PATH
+export PATH="$GOPATH/bin:$PATH"
+
+# Point DATADOG_ROOT to where Datadog repositories are cloned
+export DATADOG_ROOT="$HOME/dd"
+
+# store key in the login keychain instead of aws-vault managing a hidden keychain
+export AWS_VAULT_KEYCHAIN_NAME=login
+
+# tweak session times so you don't have to re-enter passwords every 5min
+export AWS_SESSION_TTL=24h
+export AWS_ASSUME_ROLE_TTL=1h
+
+# Helm switch from storing objects in kubernetes configmaps to
+# secrets by default, but we still use the old default.
+export HELM_DRIVER=configmap
+
+# Go 1.16+ sets GO111MODULE to off by default with the intention to
+# remove it in Go 1.18, which breaks projects using the dep tool.
+# https://blog.golang.org/go116-module-changes
+export GO111MODULE=auto
+# Configure Go to pull go.ddbuild.io packages.
+export GONOSUMDB=github.com/DataDog,go.ddbuild.io
+export GOPRIVATE=
+export GOPROXY="https://depot-read-api-go.us1.ddbuild.io/magicmirror/magicmirror/@current/|https://depot-read-api-go.us1.ddbuild.io/magicmirror/magicmirror/@current/|https://depot-read-api-go.us1.ddbuild.io/magicmirror/testing/@current/"
+# END ANSIBLE MANAGED BLOCK

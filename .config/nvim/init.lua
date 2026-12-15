@@ -3,6 +3,8 @@ local g, opt, map, autocmd = vim.g, vim.opt, vim.keymap.set, vim.api.nvim_create
 -- Faster load time
 vim.loader.enable()
 
+require("file_position")
+
 -- Make sure to set `mapleader` before lazy so your mappings are correct
 g.mapleader = " "
 
@@ -29,7 +31,7 @@ require("lazy").setup {
     lazy = false,    -- make sure we load this during startup if it is your main colorscheme
     priority = 1000, -- make sure to load this before all the other start plugins
   },
-  { "catppuccin/nvim", name = "catppuccin", priority = 1000 },
+  { "catppuccin/nvim",         name = "catppuccin",                   priority = 1000 },
   -- Markdown
   {
     "plasticboy/vim-markdown",
@@ -83,8 +85,10 @@ require("lazy").setup {
   -- https://EditorConfig.org
   "editorconfig/editorconfig-vim",
   -- Git
-  "tpope/vim-fugitive",
+  -- "tpope/vim-fugitive",
   { "lewis6991/gitsigns.nvim", dependencies = "nvim-lua/plenary.nvim" },
+  -- JJ
+  "NicolasGB/jj.nvim",
   -- Multi-cursor
   {
     "jake-stewart/multicursor.nvim",
@@ -217,7 +221,7 @@ require("lazy").setup {
   -- Justfile support
   "NoahTheDuke/vim-just",
 
-  { "yorickpeterse/nvim-pqf",  config = function() require('pqf').setup() end },
+  { "yorickpeterse/nvim-pqf", config = function() require('pqf').setup() end },
   {
     "gabrielpoca/replacer.nvim",
     config = function()
@@ -276,10 +280,10 @@ require("lazy").setup {
   -- Remote development
   {
     "amitds1997/remote-nvim.nvim",
-    version = "*", -- Pin to GitHub releases
+    version = "*",                     -- Pin to GitHub releases
     dependencies = {
-      "nvim-lua/plenary.nvim", -- For standard functions
-      "MunifTanjim/nui.nvim", -- To build the plugin UI
+      "nvim-lua/plenary.nvim",         -- For standard functions
+      "MunifTanjim/nui.nvim",          -- To build the plugin UI
       "nvim-telescope/telescope.nvim", -- For picking b/w different remote methods
     },
     -- config = function()
@@ -302,6 +306,8 @@ opt.number = true
 opt.relativenumber = true
 opt.wrap = false
 opt.tabstop = 4
+opt.shiftwidth = 4
+opt.softtabstop = -1 -- Make Tab and Backspace use shiftwidth.
 -- filetype plugin indent on is default in Neovim
 -- Enable mouse support for all modes
 opt.mouse = "a"
@@ -483,21 +489,67 @@ autocmd({ "TermOpen" }, { pattern = "*", command = "startinsert | setlocal norel
 ------ Custom Commands ------
 -----------------------------
 local function gh_copy_permalink(args)
-  -- Trim whitespace (i.e. \n) from commit
-  local commit = vim.fn.system("git rev-parse HEAD"):gsub("%s+", "")
-  local location = vim.fn.expand("%:.")
+  local abs_path = vim.api.nvim_buf_get_name(0)
+
+  local file_cwd = vim.fs.dirname(abs_path)
+  -- Run a command in `file_cwd` and return stdout, or nil if it fails.
+  local function run(cmd)
+    local res = vim.system(cmd, { cwd = file_cwd, text = true }):wait()
+    if res.code ~= 0 then
+      return nil
+    end
+    return res.stdout
+  end
+
+  -- Get VCS info
+  local commit, remote, filepath
+  local jj_root = run({ "jj", "root" })
+  if jj_root then
+    jj_root = jj_root:gsub("%s+$", "")
+    commit = run({ "jj", "show", "@-", "-T", "commit_id", "--no-patch" }):gsub("%s+", "")
+    -- TODO: I don't think this handles symlinks correctly :(
+    filepath = vim.fs.relpath(jj_root, abs_path) or vim.fn.fnamemodify(abs_path, ":t")
+    remote = run({ "git", "remote", "get-url", "origin" })
+    if remote then
+      remote = remote:gsub("%s+$", "")
+    else
+      remote = (run({ "jj", "git", "remote", "list" }) or ""):match("origin%s+(%S+)")
+    end
+  else
+    -- Fall back to git if this isn't a jj workspace
+    commit = run({ "git", "rev-parse", "HEAD" }):gsub("%s+", "")
+    local prefix = run({ "git", "rev-parse", "--show-prefix" }) or ""
+    filepath = prefix:gsub("%s+$", "") .. vim.fn.fnamemodify(abs_path, ":t")
+    remote = run({ "git", "remote", "get-url", "origin" }):gsub("%s+$", "")
+  end
+
+  -- TODO: It's really hard to parse this from the remote because of insteadOf rewrites (e.g. ddoghq.github.com). But really I only work with Github really
+  local host = "github.com"
+
+  -- Parse remote into the owner/repo path. Handles e.g.
+  --   git@github.com:elihunter173/dotfiles.git
+  --   ssh://git@github.com/elihunter173/dotfiles.git
+  --   https://github.com/elihunter173/dotfiles.git
+  local repo = remote:match("^git@[^:]+:(.+)$")
+      or remote:match("^ssh://[^@/]*@[^/]+/(.+)$")
+      or remote:match("^https?://[^/]+/(.+)$")
+  -- Strip the .git suffix and any trailing slash from the repo path.
+  repo = repo:gsub("%.git$", ""):gsub("/$", "")
+
+  -- Parse the range
+  local lines
   if args.range == 0 then
     -- No range, select entire file
+    lines = ""
   elseif args.range == 1 then
     -- One item in range, select that line
-    location = string.format("%s:%d", location, args.line1)
+    lines = string.format("#L%d", args.line1)
   else
     -- Two items in range, select that range
-    location = string.format("%s:%d-%d", location, args.line1, args.line2)
+    lines = string.format("#L%d-L%d", args.line1, args.line2)
   end
-  local permalink = vim.fn.system(string.format("gh browse '%s' --no-browser --commit=%s", location, commit))
-      :gsub("%s+", "")
-      :gsub("?plain=1", "") -- This just looks ugly imo
+
+  local permalink = string.format("https://%s/%s/blob/%s/%s%s", host, repo, commit, filepath, lines)
   vim.fn.setreg("+", permalink)
   print("Copied", permalink)
 end
@@ -576,7 +628,7 @@ g.floaterm_opener = "edit"
 -- Git
 require("gitsigns").setup {
   on_attach = function(bufnr)
-    local gs = require("gitsigns")
+    local gitsigns = require("gitsigns")
 
     local function bufmap(mode, l, r, opts)
       opts = vim.tbl_extend("force", { buffer = bufnr, silent = true }, opts or {})
@@ -584,43 +636,116 @@ require("gitsigns").setup {
     end
 
     -- Navigation
-    bufmap("n", "]c", function()
+    bufmap('n', ']c', function()
       if vim.wo.diff then
-        return "]c"
+        vim.cmd.normal({ ']c', bang = true })
+      else
+        gitsigns.nav_hunk('next')
       end
-      vim.schedule(gs.next_hunk)
-      return "<Ignore>"
-    end, { expr = true })
-    bufmap("n", "[c", function()
+    end)
+    bufmap('n', '[c', function()
       if vim.wo.diff then
-        return "[c"
+        vim.cmd.normal({ '[c', bang = true })
+      else
+        gitsigns.nav_hunk('prev')
       end
-      vim.schedule(gs.prev_hunk)
-      return "<Ignore>"
-    end, { expr = true })
+    end)
+
+
 
     -- Local (hunk) actions
-    map({ "n", "v" }, "<leader>hs", ":Gitsigns stage_hunk<CR>")
-    map({ "n", "v" }, "<leader>hr", ":Gitsigns reset_hunk<CR>")
-    map("n", "<leader>hS", gs.stage_buffer)
-    map("n", "<leader>hu", gs.undo_stage_hunk)
-    map("n", "<leader>hR", gs.reset_buffer)
-    map("n", "<leader>hp", gs.preview_hunk)
+    -- map({ "n", "v" }, "<leader>hs", ":Gitsigns stage_hunk<CR>")
+    -- map({ "n", "v" }, "<leader>hr", ":Gitsigns reset_hunk<CR>")
+    -- map("n", "<leader>hS", gitsigns.stage_buffer)
+    -- map("n", "<leader>hu", gitsigns.undo_stage_hunk)
+    -- map("n", "<leader>hR", gitsigns.reset_buffer)
+    map("n", "<leader>hp", gitsigns.preview_hunk)
     map("n", "<leader>hb", function()
-      gs.blame_line { full = true }
+      gitsigns.blame_line { full = true }
     end)
-    map("n", "<leader>hd", gs.toggle_deleted)
+    map("n", "<leader>hd", gitsigns.toggle_deleted)
     -- Global actions
-    map("n", "<leader>gb", gs.toggle_current_line_blame)
-    map("n", "<leader>gd", gs.diffthis)
+    map("n", "<leader>gb", gitsigns.toggle_current_line_blame)
+    map("n", "<leader>gd", gitsigns.diffthis)
     map("n", "<leader>gD", function()
-      gs.diffthis("~")
+      gitsigns.diffthis("~")
     end)
 
     -- Text object
     map({ "o", "x" }, "ih", ":<C-U>Gitsigns select_hunk<CR>")
   end,
 }
+
+-- JJ
+require("jj").setup {}
+
+-- Put conflicted files from `jj conflicts` into the quickfix list
+vim.api.nvim_create_user_command("JjConflicts", function()
+  local root = vim.trim(vim.fn.system("jj workspace root"))
+  if vim.v.shell_error ~= 0 then
+    vim.notify("not in a jj repo", vim.log.levels.WARN)
+    return
+  end
+  local items = {}
+  for _, line in ipairs(vim.fn.systemlist("jj conflicts")) do
+    -- path:start:msg (N lines); the alias hard-codes ANSI colors, so strip them
+    line = line:gsub("\27%[[%d;]*m", "")
+    local path, lnum, msg = line:match("^(.-):(%d+):(.*)%s%(%d+ lines%)$")
+    if path then
+      table.insert(items, {
+        filename = vim.fs.joinpath(root, path),
+        lnum = tonumber(lnum),
+        col = 1,
+        text = msg,
+      })
+    end
+  end
+  if vim.tbl_isempty(items) then
+    vim.notify("no conflicts", vim.log.levels.INFO)
+    return
+  end
+  vim.fn.setqflist({}, " ", { title = "jj conflicts", items = items })
+  vim.cmd.copen()
+end, { desc = "Send jj conflicted files to quickfix" })
+
+-- Put comments added by the current PR (trunk()..@) into the quickfix list.
+-- Uses the slopchop CLI from ~/dd/experimental/users/eli.hunter/
+-- Optional arg is a revset: :SlopChop main..@
+  vim.api.nvim_create_user_command("SlopChop", function(opts)
+  local cmd = { "slopchop" }
+  if opts.args ~= "" then
+    vim.list_extend(cmd, { "-r", opts.args })
+  end
+  local res = vim.system(cmd, { text = true }):wait()
+  if res.code ~= 0 then
+    vim.notify("slopchop failed: " .. vim.trim(res.stderr), vim.log.levels.ERROR)
+    return
+  end
+  local items = {}
+  for _, line in ipairs(vim.split(res.stdout, "\n", { trimempty = true })) do
+    local path, lnum, text = line:match("^(.-):(%d+): (.*)$")
+    if path then
+      table.insert(items, {
+        filename = path,
+        lnum = tonumber(lnum),
+        col = 1,
+        text = text,
+      })
+    end
+  end
+  if vim.tbl_isempty(items) then
+    vim.notify("no slop comments added", vim.log.levels.INFO)
+    return
+  end
+  vim.fn.setqflist({}, " ", {
+    title = "slopchop " .. (opts.args ~= "" and opts.args or "trunk()..@"),
+    items = items,
+  })
+  vim.cmd.copen()
+  if res.stderr ~= "" then
+    vim.notify(vim.trim(res.stderr), vim.log.levels.INFO)
+  end
+end, { nargs = "?", desc = "Send comments added by the current PR to quickfix" })
 
 --------------------------------
 ------ LSP & Autocomplete ------
@@ -631,9 +756,9 @@ map("n", "]d", function() vim.diagnostic.jump({ count = 1 }) end)
 map("n", "[d", function() vim.diagnostic.jump({ count = -1 }) end)
 map("n", "<leader>d", function() vim.diagnostic.setqflist({ severity = vim.diagnostic.severity.ERROR }) end)
 map('n', '<leader>l', function()
-    vim.diagnostic.config {
-        virtual_lines = not vim.diagnostic.config().virtual_lines,
-    }
+  vim.diagnostic.config {
+    virtual_lines = not vim.diagnostic.config().virtual_lines,
+  }
 end)
 
 local function lsp_attach(client, bufnr)
@@ -641,8 +766,10 @@ local function lsp_attach(client, bufnr)
     map(mode, lhs, rhs, { buffer = bufnr, silent = true })
   end
 
-  -- TODO: Maybe I find the LSP syntax highlighting annoying?
-  client.server_capabilities.semanticTokensProvider = nil
+  -- Keep semantic highlights for Roc, where Tree-sitter misses some syntax.
+  if client.name ~= "roc" then
+    client.server_capabilities.semanticTokensProvider = nil
+  end
 
   -- Recommended LSP settings
   vim.api.nvim_buf_set_option(bufnr, "omnifunc", "v:lua.vim.lsp.omnifunc")
@@ -687,30 +814,36 @@ vim.lsp.config("pylsp", {
   },
 })
 
--- vim.lsp.config("lua_ls", {
---   cmd = {
---     os.getenv("HOME") .. "/src/lua-language-server/bin/lua-language-server",
---   },
---   settings = {
---     Lua = {
---       runtime = { version = "LuaJIT" },
---       diagnostics = {
---         -- Vim + Busted
---         globals = { "vim", "describe", "it", "pending", "before_each" },
---       },
---       -- Configuration for love2d
---       workspace = {
---         checkThirdParty = false,
---         telemetry = { enable = false },
---         library = {
---           os.getenv("HOME") .. "/src/love2d/library",
---         },
---       },
---     },
---   },
--- })
+vim.lsp.config("lua_ls", {
+  cmd = {
+    os.getenv("HOME") .. "/src/lua-language-server/bin/lua-language-server",
+  },
+  settings = {
+    Lua = {
+      runtime = { version = "LuaJIT" },
+      diagnostics = {
+        -- Vim + Busted
+        globals = { "vim", "describe", "it", "pending", "before_each" },
+      },
+      -- Configuration for love2d
+      workspace = {
+        checkThirdParty = false,
+        telemetry = { enable = false },
+        library = {
+          os.getenv("HOME") .. "/src/love2d/library",
+        },
+      },
+    },
+  },
+})
 
-vim.lsp.enable({ "bashls", "clangd", "gopls", "pylsp", "terraformls", "zls" })
+vim.lsp.config("roc", {
+  cmd = { "roc", "experimental-lsp" },
+  filetypes = { "roc" },
+  on_attach = lsp_attach,
+})
+
+vim.lsp.enable({ "bashls", "clangd", "gopls", "lua_ls", "pylsp", "roc", "terraformls", "zls" })
 
 vim.g.rustaceanvim = {
   -- Plugin configuration
@@ -718,6 +851,10 @@ vim.g.rustaceanvim = {
   },
   -- LSP configuration
   server = {
+    cmd_env = {
+      RUSTUP_TOOLCHAIN = "nightly",
+    },
+    status_notify_level = false,
     on_attach = function(client, bufnr)
       lsp_attach(client, bufnr)
 
@@ -749,7 +886,7 @@ vim.g.rustaceanvim = {
           path = os.getenv("HOME") .. "/.rustup/toolchains/nightly-aarch64-apple-darwin/bin/rust-analyzer",
         },
         rustfmt = {
-          extraArgs = { "+nightly-2026-02-24" },
+          extraArgs = { "+nightly-2026-10-30" },
         },
         cargo = {
           features = "all",
@@ -767,7 +904,7 @@ vim.g.rustaceanvim = {
 --------------------------------
 ---------- TreeSitter ----------
 --------------------------------
-local ts_languages = { "rust", "toml", "lua", "go", "python", "hcl", "terraform" }
+local ts_languages = { "rust", "toml", "lua", "go", "python", "hcl", "terraform", "roc" }
 require("nvim-treesitter").install(ts_languages)
 
 autocmd("FileType", {

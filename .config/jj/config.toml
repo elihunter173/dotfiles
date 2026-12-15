@@ -5,29 +5,58 @@ name = "Eli W. Hunter"
 email = "eli.hunter@datadoghq.com"
 
 [ui]
-# default-command = ["log", "-r", "trunk()..@"]
-default-command = ["status"]
+default-command = ["log", "-r", "trunk()..@"]
 
 [signing]
 # Don't sign at all when describing
 behavior = "drop"
 backend = "ssh"
-key = "~/.config/gitsign/signing-key.pub"
-
-[git]
-# Only sign on push
-sign-on-push = true
+# I got this from 1Password's datadog-signing key on 2026-09-02
+key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICDyMgO4qMvbqGupDQJxx7YVouGeKP9UPAyRZqSB50n1"
 
 [remotes.origin]
 # Automatically track all bookmarks that start with eli/
 # This limits the amount of pulling I have to do
-auto-track-bookmarks = "glob:eli/*"
+auto-track-bookmarks = "glob:eli/* | glob:hotfix/*"
+
+[revsets]
+# Change default destination to the parent commit
+bookmark-advance-to = '@-'
+# Only sign on push
+git-sign-on-push = "~signed() & mine()"
 
 [revset-aliases]
-# With trunk
-'wt()' = 'trunk()..@'
+# compare this branch's changes with trunk
+'br' = 'trunk()..@'
+# trunk. g can never be a change id or a commit
+'g' = 'trunk()'
 
 [aliases]
+# Like bookmark advance, but it advances all branches separately
+# Use this with care.
+# This does --ignore-working-copy in order to avoid snapshots in the loop
+megatug = [
+  "util", "exec", "--", "sh", "-c",
+  '''
+  for p in $(jj log -r '@-' --no-graph -T 'commit_id ++ "\n"'); do
+    jj --ignore-working-copy bookmark advance --to "$p"
+  done
+  ''',
+]
+
+# List conflicts in vimgrep syntax
+conflicts = [
+  "util", "exec", "--", "sh", "-c",
+  '''
+  jj log -r @ --no-graph -T 'conflicted_files.map(|f| f.path()).join("\0")' | xargs -0 -r awk '\''
+  /^<<<<<<< / { start=FNR; msg=$0; sub(/^<<<<<<< /, "", msg) }
+  /^>>>>>>> / {
+    printf "\033[35m%s\033[0m:\033[32m%d\033[0m:%s \033[2m(%d lines)\033[0m\n", FILENAME, start, msg, FNR - start + 1
+  }
+  '
+  ''',
+]
+convergey = ["util", "exec", "--", "convergey"]
 
 # Important optimizations for large repos (i.e. dd-source)
 [fsmonitor]
